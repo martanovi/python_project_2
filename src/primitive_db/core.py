@@ -44,7 +44,9 @@ def create_table(metadata, table_name, columns):
     metadata[table_name] = parsed_columns
 
     # Print success message
-    columns_str = ", ".join([f"{name}:{type_}" for name, type_ in parsed_columns.items()])
+    columns_str = ", ".join(
+        [f"{name}:{type_}" for name, type_ in parsed_columns.items()]
+    )
     print(f'Таблица "{table_name}" успешно создана со столбцами: {columns_str}')
 
     return metadata
