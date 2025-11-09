@@ -43,6 +43,8 @@ poetry run project
 ```bash
 >>>Введите команду: insert into users values ("Sergei", 28, true)
 Запись с ID=1 успешно добавлена в таблицу "users".
+Функция insert выполнилась за 0.001 секунд.
+[Cache] Кэш очищен.
 ```
 
 #### Чтение записей (SELECT)
@@ -50,6 +52,19 @@ poetry run project
 Выбрать все записи:
 ```bash
 >>>Введите команду: select from users
+[Cache miss] Вычисление результата для: users:None
+Функция select выполнилась за 0.000 секунд.
++----+--------+-----+-----------+
+| ID |  name  | age | is_active |
++----+--------+-----+-----------+
+| 1  | Sergei | 28  |    True   |
++----+--------+-----+-----------+
+```
+
+Повторный запрос использует кэш:
+```bash
+>>>Введите команду: select from users
+[Cache hit] Используется кэшированный результат для: users:None
 +----+--------+-----+-----------+
 | ID |  name  | age | is_active |
 +----+--------+-----+-----------+
@@ -60,6 +75,8 @@ poetry run project
 Выбрать записи по условию:
 ```bash
 >>>Введите команду: select from users where age = 28
+[Cache miss] Вычисление результата для: users:{'age': 28}
+Функция select выполнилась за 0.000 секунд.
 +----+--------+-----+-----------+
 | ID |  name  | age | is_active |
 +----+--------+-----+-----------+
@@ -72,17 +89,36 @@ poetry run project
 ```bash
 >>>Введите команду: update users set age = 29 where name = "Sergei"
 Запись с ID=1 в таблице "users" успешно обновлена.
+[Cache] Кэш очищен.
 ```
 
 #### Удаление записей (DELETE)
 
 ```bash
 >>>Введите команду: delete from users where ID = 1
+Вы уверены, что хотите выполнить "удаление записей"? [y/n]: y
 Запись с ID=1 успешно удалена из таблицы "users".
+[Cache] Кэш очищен.
 ```
+
+## Декораторы и замыкания
+
+Проект использует:
+
+1. **Простые декораторы**: `@handle_db_errors`, `@log_time`
+2. **Декораторы-фабрики**: `@confirm_action(action_name)`
+3. **Замыкания**: `create_cacher()`
+
+## Обработка ошибок
+
+Централизованная обработка ошибок через декоратор позволяет:
+- Избежать дублирования кода
+- Обеспечить единообразие сообщений об ошибках
+- Упростить отладку и поддержку кода
 
 
 ## Демонстрации
 
 - [Asciinema: Управление таблицами](https://asciinema.org/a/b6rKI2BHE3EVoNMhXb74wCjrm)
 - [Asciinema: CRUD-операции](https://asciinema.org/a/WE0IVQ2PlIEoEr83V4NBIGJYj)
+- [Asciinema: Работа декораторов](https://asciinema.org/a/c7vYp9LlOsYqq8LzA7FxGzELO)
