@@ -1,5 +1,5 @@
 [tool.poetry]
-name = "project#2-novikova-group11"
+name = "project2-novikova-group11"
 version = "0.1.0"
 description = ""
 authors = ["Marta Novikova <martanovi96@gmail.com>"]
@@ -11,12 +11,14 @@ packages = [
 [tool.poetry.dependencies]
 python = "^3.12"
 prompt = "^0.4.1"
+prettytable = "^3.16.0"
 
 [tool.poetry.group.dev.dependencies]
 ruff = "^0.8.0"
 
 [tool.poetry.scripts]
 project = "src.primitive_db.main:main"
+database = "src.primitive_db.main:main"
 
 [build-system]
 requires = ["poetry-core>=2.0.0"]
