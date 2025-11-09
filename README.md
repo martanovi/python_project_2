@@ -26,6 +26,10 @@ make project
 poetry run project
 ```
 
+```bash
+poetry run database
+```
+
 ## CRUD-операции
 
 ### Команды для работы с данными

@@ -1,7 +1,7 @@
 [tool.poetry]
 name = "project2-novikova-group11"
 version = "0.1.0"
-description = ""
+description = "Примитивная база данных с поддержкой создания таблиц и выполнения CRUD-операций"
 authors = ["Marta Novikova <martanovi96@gmail.com>"]
 readme = "README.md"
 packages = [
