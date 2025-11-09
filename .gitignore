@@ -5,3 +5,4 @@ __pycache__
 *.pyo
 *.egg-info
 .ruff_cache
+db_meta.json
