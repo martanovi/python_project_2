@@ -85,3 +85,4 @@ poetry run project
 ## Демонстрации
 
 - [Asciinema: Управление таблицами](https://asciinema.org/a/b6rKI2BHE3EVoNMhXb74wCjrm)
+- [Asciinema: CRUD-операции](https://asciinema.org/a/WE0IVQ2PlIEoEr83V4NBIGJYj)
