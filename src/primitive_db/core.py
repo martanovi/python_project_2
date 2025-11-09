@@ -1,4 +1,5 @@
 """Core database logic for table management."""
+from src.primitive_db.decorators import confirm_action, handle_db_errors, log_time
 
 VALID_TYPES = {"int", "str", "bool"}
 
@@ -14,26 +15,27 @@ def validate_and_cast_value(value, expected_type):
     Returns:
         Casted value or None if validation fails
     """
-    try:
-        if expected_type == "int":
+    if expected_type == "int":
+        try:
             return int(value)
-        elif expected_type == "str":
-            return str(value)
-        elif expected_type == "bool":
-            if isinstance(value, bool):
-                return value
-            if isinstance(value, str):
-                if value.lower() in ("true", "1"):
-                    return True
-                elif value.lower() in ("false", "0"):
-                    return False
-            raise ValueError(f"Cannot convert {value} to bool")
-        else:
-            raise ValueError(f"Unknown type: {expected_type}")
-    except (ValueError, TypeError):
+        except (ValueError, TypeError):
+            return None
+    elif expected_type == "str":
+        return str(value)
+    elif expected_type == "bool":
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            if value.lower() in ("true", "1"):
+                return True
+            elif value.lower() in ("false", "0"):
+                return False
+        return None
+    else:
         return None
 
 
+@handle_db_errors
 def create_table(metadata, table_name, columns):
     """
     Create a new table with specified columns.
@@ -83,6 +85,8 @@ def create_table(metadata, table_name, columns):
     return metadata
 
 
+@confirm_action("удаление таблицы")
+@handle_db_errors
 def drop_table(metadata, table_name):
     """
     Delete a table from the database.
@@ -121,6 +125,8 @@ def list_tables(metadata):
             print(f"- {table_name}")
 
 
+@log_time
+@handle_db_errors
 def insert(metadata, table_name, values, table_data):
     """
     Insert a new record into a table.
@@ -136,19 +142,16 @@ def insert(metadata, table_name, values, table_data):
     """
     # Check if table exists
     if table_name not in metadata:
-        print(f'Ошибка: Таблица "{table_name}" не существует.')
-        return None
+        raise KeyError(f'Таблица "{table_name}"')
 
     table_schema = metadata[table_name]
     columns = list(table_schema.keys())
 
     # Check if correct number of values provided (excluding ID)
     if len(values) != len(columns) - 1:
-        print(
-            f"Ошибка: Ожидается {len(columns) - 1} значений, "
-            f"получено {len(values)}."
+        raise ValueError(
+            f"Ожидается {len(columns) - 1} значений, получено {len(values)}."
         )
-        return None
 
     # Generate new ID
     if table_data:
@@ -164,11 +167,9 @@ def insert(metadata, table_name, values, table_data):
         value = validate_and_cast_value(values[i], expected_type)
 
         if value is None:
-            print(
-                f"Некорректное значение: {values[i]} для типа {expected_type}. "
-                f"Попробуйте снова."
+            raise ValueError(
+                f"Некорректное значение: {values[i]} для типа {expected_type}."
             )
-            return None
 
         new_record[col_name] = value
 
@@ -178,6 +179,7 @@ def insert(metadata, table_name, values, table_data):
     return table_data
 
 
+@log_time
 def select(table_data, where_clause=None):
     """
     Select records from table data.
@@ -205,6 +207,7 @@ def select(table_data, where_clause=None):
     return result
 
 
+@handle_db_errors
 def update(table_data, set_clause, where_clause):
     """
     Update records in table data.
@@ -236,6 +239,8 @@ def update(table_data, set_clause, where_clause):
     return table_data, updated_ids
 
 
+@confirm_action("удаление записей")
+@handle_db_errors
 def delete(table_data, where_clause):
     """
     Delete records from table data.
@@ -266,6 +271,7 @@ def delete(table_data, where_clause):
     return remaining_records, deleted_ids
 
 
+@handle_db_errors
 def info(metadata, table_name, table_data):
     """
     Display information about a table.
@@ -276,11 +282,12 @@ def info(metadata, table_name, table_data):
         table_data: Current table data
     """
     if table_name not in metadata:
-        print(f'Ошибка: Таблица "{table_name}" не существует.')
-        return
+        raise KeyError(f'Таблица "{table_name}"')
 
     table_schema = metadata[table_name]
-    columns_str = ", ".join([f"{name}:{type_}" for name, type_ in table_schema.items()])
+    columns_str = ", ".join(
+        [f"{name}:{type_}" for name, type_ in table_schema.items()]
+    )
 
     print(f"Таблица: {table_name}")
     print(f"Столбцы: {columns_str}")

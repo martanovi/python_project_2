@@ -14,6 +14,7 @@ from src.primitive_db.core import (
     select,
     update,
 )
+from src.primitive_db.decorators import create_cacher
 from src.primitive_db.parser import (
     parse_set_clause,
     parse_values,
@@ -27,6 +28,9 @@ from src.primitive_db.utils import (
 )
 
 METADATA_FILE = "db_meta.json"
+
+# Create a cacher instance for SELECT operations
+select_cache = create_cacher()
 
 
 def print_help():
@@ -59,6 +63,7 @@ def print_help():
     print("<command> list_tables - показать список всех таблиц")
     print("<command> drop_table <имя_таблицы> - удалить таблицу")
     print("\nОбщие команды:")
+    print("<command> clear_cache - очистить кэш запросов")
     print("<command> exit - выход из программы")
     print("<command> help - справочная информация\n")
 
@@ -123,235 +128,203 @@ def run():
         elif user_input_lower == "help":
             print_help()
 
+        # Handle CLEAR_CACHE command
+        elif user_input_lower == "clear_cache":
+            select_cache.clear()
+
         # Handle INSERT INTO command
         elif user_input_lower.startswith("insert into"):
-            try:
-                # Parse: insert into <table> values (...)
-                match = user_input.split(None, 2)
-                if len(match) < 3:
-                    print("Некорректный синтаксис команды. Попробуйте снова.")
-                    continue
+            match = user_input.split(None, 2)
+            if len(match) < 3:
+                print("Некорректный синтаксис команды. Попробуйте снова.")
+                continue
 
-                rest = match[2]  # Everything after "insert into"
+            rest = match[2]
 
-                # Find "values"
-                values_idx = rest.lower().find("values")
-                if values_idx == -1:
-                    print("Некорректный синтаксис команды. Попробуйте снова.")
-                    continue
+            values_idx = rest.lower().find("values")
+            if values_idx == -1:
+                print("Некорректный синтаксис команды. Попробуйте снова.")
+                continue
 
-                table_name = rest[:values_idx].strip()
-                values_part = rest[values_idx + 6:].strip()  # Skip "values"
+            table_name = rest[:values_idx].strip()
+            values_part = rest[values_idx + 6:].strip()
 
-                # Parse values
-                values = parse_values(values_part)
-                if values is None:
-                    print("Некорректный синтаксис значений. Попробуйте снова.")
-                    continue
+            values = parse_values(values_part)
+            if values is None:
+                print("Некорректный синтаксис значений. Попробуйте снова.")
+                continue
 
-                # Load table data
-                table_data = load_table_data(table_name)
+            table_data = load_table_data(table_name)
 
-                # Insert record
-                result = insert(metadata, table_name, values, table_data)
-                if result is not None:
-                    save_table_data(table_name, result)
-
-            except Exception as e:
-                print(f"Ошибка: {e}")
+            result = insert(metadata, table_name, values, table_data)
+            if result is not None:
+                save_table_data(table_name, result)
+                # Clear cache when data changes
+                select_cache.clear()
 
         # Handle SELECT FROM command
         elif user_input_lower.startswith("select from"):
-            try:
-                # Parse: select from <table> [where <condition>]
-                rest = user_input[11:].strip()  # Skip "select from"
+            rest = user_input[11:].strip()
 
-                # Check for WHERE clause
-                where_idx = rest.lower().find(" where ")
-                if where_idx == -1:
-                    # No WHERE clause, select all
-                    table_name = rest.strip()
-                    where_clause = None
-                else:
-                    table_name = rest[:where_idx].strip()
-                    where_str = rest[where_idx + 7:].strip()  # Skip " where "
-                    where_clause = parse_where_clause(where_str, metadata, table_name)
-                    if where_clause is None:
-                        continue
-
-                # Check if table exists
-                if table_name not in metadata:
-                    print(f'Ошибка: Таблица "{table_name}" не существует.')
-                    continue
-
-                # Load table data
-                table_data = load_table_data(table_name)
-
-                # Select records
-                records = select(table_data, where_clause)
-
-                # Display results
-                display_table(records, metadata, table_name)
-
-            except Exception as e:
-                print(f"Ошибка: {e}")
-
-        # Handle UPDATE command
-        elif user_input_lower.startswith("update"):
-            try:
-                # Parse: update <table> set <col> = <val> where <col> = <val>
-                rest = user_input[6:].strip()  # Skip "update"
-
-                # Find SET
-                set_idx = rest.lower().find(" set ")
-                if set_idx == -1:
-                    print("Некорректный синтаксис команды. Попробуйте снова.")
-                    continue
-
-                table_name = rest[:set_idx].strip()
-
-                # Find WHERE
-                where_idx = rest.lower().find(" where ")
-                if where_idx == -1:
-                    print("Некорректный синтаксис команды. Попробуйте снова.")
-                    continue
-
-                set_str = rest[set_idx + 5:where_idx].strip()  # Skip " set "
-                where_str = rest[where_idx + 7:].strip()  # Skip " where "
-
-                # Check if table exists
-                if table_name not in metadata:
-                    print(f'Ошибка: Таблица "{table_name}" не существует.')
-                    continue
-
-                # Parse clauses
-                set_clause = parse_set_clause(set_str, metadata, table_name)
-                where_clause = parse_where_clause(where_str, metadata, table_name)
-
-                if set_clause is None or where_clause is None:
-                    continue
-
-                # Load table data
-                table_data = load_table_data(table_name)
-
-                # Update records
-                result, updated_ids = update(table_data, set_clause, where_clause)
-
-                if updated_ids:
-                    save_table_data(table_name, result)
-                    for record_id in updated_ids:
-                        print(
-                            f'Запись с ID={record_id} в таблице "{table_name}" '
-                            f"успешно обновлена."
-                        )
-                else:
-                    print("Записей для обновления не найдено.")
-
-            except Exception as e:
-                print(f"Ошибка: {e}")
-
-        # Handle DELETE FROM command
-        elif user_input_lower.startswith("delete from"):
-            try:
-                # Parse: delete from <table> where <condition>
-                rest = user_input[11:].strip()  # Skip "delete from"
-
-                # Find WHERE
-                where_idx = rest.lower().find(" where ")
-                if where_idx == -1:
-                    print("Некорректный синтаксис команды. Попробуйте снова.")
-                    continue
-
+            where_idx = rest.lower().find(" where ")
+            if where_idx == -1:
+                table_name = rest.strip()
+                where_clause = None
+            else:
                 table_name = rest[:where_idx].strip()
-                where_str = rest[where_idx + 7:].strip()  # Skip " where "
-
-                # Check if table exists
-                if table_name not in metadata:
-                    print(f'Ошибка: Таблица "{table_name}" не существует.')
-                    continue
-
-                # Parse WHERE clause
+                where_str = rest[where_idx + 7:].strip()
                 where_clause = parse_where_clause(where_str, metadata, table_name)
                 if where_clause is None:
                     continue
 
-                # Load table data
+            if table_name not in metadata:
+                print(f'Ошибка: Таблица "{table_name}" не существует.')
+                continue
+
+            # Create cache key
+            cache_key = f"{table_name}:{where_clause}"
+
+            # Use caching for SELECT operations
+            def select_data():
                 table_data = load_table_data(table_name)
+                return select(table_data, where_clause)
 
-                # Delete records
-                result, deleted_ids = delete(table_data, where_clause)
+            records = select_cache(cache_key, select_data)
 
-                if deleted_ids:
-                    save_table_data(table_name, result)
-                    for record_id in deleted_ids:
-                        print(
-                            f'Запись с ID={record_id} успешно удалена '
-                            f'из таблицы "{table_name}".'
-                        )
-                else:
-                    print("Записей для удаления не найдено.")
+            display_table(records, metadata, table_name)
 
-            except Exception as e:
-                print(f"Ошибка: {e}")
+        # Handle UPDATE command
+        elif user_input_lower.startswith("update"):
+            rest = user_input[6:].strip()
+
+            set_idx = rest.lower().find(" set ")
+            if set_idx == -1:
+                print("Некорректный синтаксис команды. Попробуйте снова.")
+                continue
+
+            table_name = rest[:set_idx].strip()
+
+            where_idx = rest.lower().find(" where ")
+            if where_idx == -1:
+                print("Некорректный синтаксис команды. Попробуйте снова.")
+                continue
+
+            set_str = rest[set_idx + 5:where_idx].strip()
+            where_str = rest[where_idx + 7:].strip()
+
+            if table_name not in metadata:
+                print(f'Ошибка: Таблица "{table_name}" не существует.')
+                continue
+
+            set_clause = parse_set_clause(set_str, metadata, table_name)
+            where_clause = parse_where_clause(where_str, metadata, table_name)
+
+            if set_clause is None or where_clause is None:
+                continue
+
+            table_data = load_table_data(table_name)
+
+            result, updated_ids = update(table_data, set_clause, where_clause)
+
+            if updated_ids:
+                save_table_data(table_name, result)
+                for record_id in updated_ids:
+                    print(
+                        f'Запись с ID={record_id} в таблице "{table_name}" '
+                        f"успешно обновлена."
+                    )
+                # Clear cache when data changes
+                select_cache.clear()
+            else:
+                print("Записей для обновления не найдено.")
+
+        # Handle DELETE FROM command
+        elif user_input_lower.startswith("delete from"):
+            rest = user_input[11:].strip()
+
+            where_idx = rest.lower().find(" where ")
+            if where_idx == -1:
+                print("Некорректный синтаксис команды. Попробуйте снова.")
+                continue
+
+            table_name = rest[:where_idx].strip()
+            where_str = rest[where_idx + 7:].strip()
+
+            if table_name not in metadata:
+                print(f'Ошибка: Таблица "{table_name}" не существует.')
+                continue
+
+            where_clause = parse_where_clause(where_str, metadata, table_name)
+            if where_clause is None:
+                continue
+
+            table_data = load_table_data(table_name)
+
+            result, deleted_ids = delete(table_data, where_clause)
+
+            if result is not None and deleted_ids:
+                save_table_data(table_name, result)
+                for record_id in deleted_ids:
+                    print(
+                        f'Запись с ID={record_id} успешно удалена '
+                        f'из таблицы "{table_name}".'
+                    )
+                # Clear cache when data changes
+                select_cache.clear()
+            elif result is None:
+                # Operation was cancelled by user
+                pass
+            else:
+                print("Записей для удаления не найдено.")
 
         # Handle INFO command
         elif user_input_lower.startswith("info"):
-            try:
-                args = shlex.split(user_input)
-                if len(args) < 2:
-                    print(
-                        "Некорректное значение: не указано имя таблицы. "
-                        "Попробуйте снова."
-                    )
-                    continue
+            args = shlex.split(user_input)
+            if len(args) < 2:
+                print(
+                    "Некорректное значение: не указано имя таблицы. "
+                    "Попробуйте снова."
+                )
+                continue
 
-                table_name = args[1]
-                table_data = load_table_data(table_name)
-                info(metadata, table_name, table_data)
-
-            except Exception as e:
-                print(f"Ошибка: {e}")
+            table_name = args[1]
+            table_data = load_table_data(table_name)
+            info(metadata, table_name, table_data)
 
         # Handle CREATE_TABLE command
         elif user_input_lower.startswith("create_table"):
-            try:
-                args = shlex.split(user_input)
-                if len(args) < 3:
-                    print(
-                        "Некорректное значение: недостаточно аргументов. "
-                        "Попробуйте снова."
-                    )
-                    continue
+            args = shlex.split(user_input)
+            if len(args) < 3:
+                print(
+                    "Некорректное значение: недостаточно аргументов. "
+                    "Попробуйте снова."
+                )
+                continue
 
-                table_name = args[1]
-                columns = args[2:]
+            table_name = args[1]
+            columns = args[2:]
 
-                result = create_table(metadata, table_name, columns)
-                if result is not None:
-                    save_metadata(METADATA_FILE, result)
-
-            except Exception as e:
-                print(f"Ошибка: {e}")
+            result = create_table(metadata, table_name, columns)
+            if result is not None:
+                save_metadata(METADATA_FILE, result)
 
         # Handle DROP_TABLE command
         elif user_input_lower.startswith("drop_table"):
-            try:
-                args = shlex.split(user_input)
-                if len(args) < 2:
-                    print(
-                        "Некорректное значение: не указано имя таблицы. "
-                        "Попробуйте снова."
-                    )
-                    continue
+            args = shlex.split(user_input)
+            if len(args) < 2:
+                print(
+                    "Некорректное значение: не указано имя таблицы. "
+                    "Попробуйте снова."
+                )
+                continue
 
-                table_name = args[1]
+            table_name = args[1]
 
-                result = drop_table(metadata, table_name)
-                if result is not None:
-                    save_metadata(METADATA_FILE, result)
-
-            except Exception as e:
-                print(f"Ошибка: {e}")
+            result = drop_table(metadata, table_name)
+            if result is not None:
+                save_metadata(METADATA_FILE, result)
+                # Clear cache when table is dropped
+                select_cache.clear()
 
         # Handle LIST_TABLES command
         elif user_input_lower == "list_tables":
